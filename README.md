@@ -167,3 +167,5 @@ These credentials and records are for an isolated demo database only. Demo price
 ## Production readiness
 
 Before deployment, set a unique production `JWT_SECRET`, production MongoDB URI, strict `CLIENT_ORIGIN`, SMTP credentials, Razorpay production keys and webhook, and HTTPS at the hosting layer. Keep `.env` files out of version control. Configure backups, monitoring, CI/CD, and rollback procedures with the deployment provider. This repository does not include a production deployment configuration, automated test suite, or proof that external production services are provisioned.
+
+For Render, add `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and working `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` values to the backend service's Environment settings. Registration requires SMTP delivery for email verification; without it the API rejects the registration with `503` and removes the newly created, unverified account. Never put SMTP credentials in frontend settings or commit them to the repository.

@@ -4,8 +4,9 @@ export function errorHandler(error, request, response, _next) {
   const isInvalidDatabaseId = error.name === 'CastError';
   const isDatabaseValidation = error.name === 'ValidationError';
   const isDuplicateRecord = error.code === 11000;
+  const isPublicServiceError = error.name === 'AppError' && [502, 503].includes(error.statusCode);
   const statusCode = isMalformedJson || isInvalidDatabaseId || isDatabaseValidation ? 400 : isDuplicateRecord ? 409 : isDatabaseUnavailable ? 503 : (error.statusCode || 500);
-  const message = isMalformedJson ? 'Request body contains invalid JSON.' : isInvalidDatabaseId ? 'Invalid resource ID.' : isDatabaseValidation ? 'Some submitted fields are invalid.' : isDuplicateRecord ? 'A record with this value already exists.' : isDatabaseUnavailable ? 'Database is unavailable.' : (statusCode >= 500 ? 'Internal server error' : error.message);
+  const message = isMalformedJson ? 'Request body contains invalid JSON.' : isInvalidDatabaseId ? 'Invalid resource ID.' : isDatabaseValidation ? 'Some submitted fields are invalid.' : isDuplicateRecord ? 'A record with this value already exists.' : isDatabaseUnavailable ? 'Database is unavailable.' : (statusCode >= 500 && !isPublicServiceError ? 'Internal server error' : error.message);
   if (statusCode >= 500) console.error(`[${request.id}] ${error.name}: ${error.message}`);
   const payload = {
     status: 'error',
