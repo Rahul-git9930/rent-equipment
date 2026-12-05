@@ -1,0 +1,13 @@
+import mongoose from 'mongoose';
+const { Schema } = mongoose;
+const labourSchema = new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true }, name: { type: String, required: true, trim: true, maxlength: 100 }, phone: { type: String, required: true, trim: true }, skills: [{ type: String, trim: true, maxlength: 80 }], experienceYears: { type: Number, min: 0, default: 0 }, dailyWage: { type: Number, required: true, min: 0 }, location: { district: String, state: String }, available: { type: Boolean, default: true }, profileImage: String, verified: { type: Boolean, default: false } }, { timestamps: true });
+const hiringRequestSchema = new Schema({ labour: { type: Schema.Types.ObjectId, ref: 'Labour', required: true }, farmer: { type: Schema.Types.ObjectId, ref: 'User', required: true }, startDate: Date, endDate: Date, note: { type: String, maxlength: 1000 }, status: { type: String, enum: ['pending', 'accepted', 'rejected', 'completed'], default: 'pending' } }, { timestamps: true });
+const schemeSchema = new Schema({ name: { type: String, required: true, trim: true, maxlength: 160 }, description: { type: String, required: true, maxlength: 3000 }, benefits: String, eligibility: String, requiredDocuments: [String], state: String, officialSource: String, applicationLink: String, startDate: Date, endDate: Date, active: { type: Boolean, default: true }, demoSeedKey: { type: String, select: false, unique: true, sparse: true } }, { timestamps: true });
+const eventSchema = new Schema({ title: { type: String, required: true, maxlength: 160 }, description: { type: String, required: true, maxlength: 3000 }, type: { type: String, enum: ['workshop', 'training', 'fair', 'demonstration'], default: 'workshop' }, location: { type: String, required: true, maxlength: 300 }, startsAt: { type: Date, required: true }, endsAt: Date, registrationLimit: { type: Number, min: 1 }, active: { type: Boolean, default: true }, demoSeedKey: { type: String, select: false, unique: true, sparse: true } }, { timestamps: true });
+const eventRegistrationSchema = new Schema({ event: { type: Schema.Types.ObjectId, ref: 'Event', required: true }, user: { type: Schema.Types.ObjectId, ref: 'User', required: true }, attended: { type: Boolean, default: false } }, { timestamps: true });
+eventRegistrationSchema.index({ event: 1, user: 1 }, { unique: true });
+export const Labour = mongoose.model('Labour', labourSchema);
+export const HiringRequest = mongoose.model('HiringRequest', hiringRequestSchema);
+export const GovernmentScheme = mongoose.model('GovernmentScheme', schemeSchema);
+export const Event = mongoose.model('Event', eventSchema);
+export const EventRegistration = mongoose.model('EventRegistration', eventRegistrationSchema);
