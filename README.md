@@ -5,7 +5,7 @@ Foundation for a farmer rental equipment and agricultural marketplace system.
 ## Architecture
 
 - `client/`: React 18 + Vite frontend. Vite proxies `/api` requests to the backend during development.
-- The client includes an English, Hindi, and Marathi language selector in the workspace navigation. The selection is saved in the browser and applies across the site.
+- The client includes an English, Hindi, and Marathi language selector in the top bar. The selection is saved in the browser and applies across the site.
 - `server/`: Express API with Helmet, CORS, dotenv, and Mongoose.
 - `server/src/config/db.js`: MongoDB Atlas connection boundary.
 - `server/src/config/env.js`: Validated server configuration loaded from `server/.env`.
@@ -15,6 +15,7 @@ Foundation for a farmer rental equipment and agricultural marketplace system.
 - `server/src/models/Equipment.js`: MongoDB equipment listing model with owner, location, rates, condition, and image metadata.
 - `server/src/controllers/`: Authentication request handlers.
 - `server/src/services/email.service.js`: SMTP-backed verification and password reset mail.
+- `server/src/services/notification.service.js`: persistent user notifications with authenticated Socket.IO delivery when a user is connected.
 - `server/src/middleware/upload.js`: Validated local multipart image storage for equipment listings.
 - `server/src/middleware/`: Request IDs, validation, 404 handling, and centralized errors.
 - `server/src/server.js`: Database startup and HTTP server entrypoint.
@@ -68,6 +69,10 @@ ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='use-a-long-password' npm run seed:
 ```
 
 The frontend auth screens are available at `/login`, `/register`, `/verify-email`, `/forgot-password`, and `/reset-password`. The profile route at `/profile` requires a valid JWT.
+
+## Notifications
+
+Authenticated users can view and mark notifications read from the workspace bell. The inbox refreshes automatically every 15 seconds and the API also emits `notification:new` to authenticated Socket.IO user rooms. Booking requests and status changes, worker hiring requests, equipment enquiries, produce orders, payment confirmations, listing approvals, work-board posts, and new messages create notifications for the relevant users. `GET /api/notifications`, `PATCH /api/notifications/:id/read`, and `PATCH /api/notifications/read-all` require authentication.
 
 ## Phase 4 dashboards
 

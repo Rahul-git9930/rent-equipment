@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
-import Notification from '../models/Notification.js';
 import { AppError } from '../utils/AppError.js';
 import { createGatewayOrder, verifyPaymentSignature, verifyWebhookSignature } from '../services/payment.service.js';
+import { createNotification } from '../services/notification.service.js';
 
 export async function createPaymentOrder(request, response) {
   if (!mongoose.isValidObjectId(request.params.bookingId)) throw new AppError('Invalid booking ID.', 400);
@@ -37,12 +37,13 @@ export async function verifyPayment(request, response) {
   let valid = false;
   try { valid = verifyPaymentSignature({ orderId: razorpayOrderId, paymentId: razorpayPaymentId, signature: razorpaySignature }); } catch { valid = false; }
   if (!valid) throw new AppError('Payment signature verification failed.', 400);
+  const alreadyPaid = payment.status === 'paid';
   payment.providerPaymentId = razorpayPaymentId;
   payment.status = 'paid';
   payment.paidAt = new Date();
   await payment.save();
   await Booking.updateOne({ _id: payment.booking, status: 'accepted' }, { $set: { status: 'confirmed' } });
-  await Notification.create({ user: payment.owner, type: 'payment_confirmed', message: 'A booking payment has been confirmed.', resourceType: 'payment', resourceId: payment._id });
+  if (!alreadyPaid) await createNotification({ user: payment.owner, type: 'payment_confirmed', message: `${request.user.fullName} completed a booking payment.`, resourceType: 'payment', resourceId: payment._id });
   response.json({ status: 'ok', payment });
 }
 
@@ -56,13 +57,20 @@ export async function handleWebhook(request, response) {
   const paymentEntity = event.payload?.payment?.entity;
   const orderId = paymentEntity?.order_id;
   if (orderId && ['payment.captured', 'order.paid'].includes(event.event)) {
-    const payment = await Payment.findOneAndUpdate({ providerOrderId: orderId }, { providerPaymentId: paymentEntity.id, status: 'paid', paidAt: new Date() }, { new: true });
+    const payment = await Payment.findOneAndUpdate({ providerOrderId: orderId, status: { $ne: 'paid' } }, { providerPaymentId: paymentEntity.id, status: 'paid', paidAt: new Date() }, { new: true });
     if (payment) {
       await Booking.updateOne({ _id: payment.booking, status: 'accepted' }, { $set: { status: 'confirmed' } });
-      await Notification.create({ user: payment.owner, type: 'payment_confirmed', message: 'A booking payment has been confirmed.', resourceType: 'payment', resourceId: payment._id });
+      await createNotification({ user: payment.owner, type: 'payment_confirmed', message: 'A booking payment has been confirmed.', resourceType: 'payment', resourceId: payment._id });
     }
   }
-  if (orderId && event.event === 'payment.failed') await Payment.findOneAndUpdate({ providerOrderId: orderId }, { status: 'failed', failureReason: paymentEntity?.error_description || 'Payment failed.' });
+  if (orderId && event.event === 'payment.failed') {
+    const payment = await Payment.findOneAndUpdate(
+      { providerOrderId: orderId, status: { $nin: ['paid', 'failed'] } },
+      { status: 'failed', failureReason: paymentEntity?.error_description || 'Payment failed.' },
+      { new: true }
+    );
+    if (payment) await createNotification({ user: payment.farmer, type: 'payment_failed', message: 'Your booking payment could not be completed. Please retry from your bookings.', resourceType: 'payment', resourceId: payment._id });
+  }
   response.json({ status: 'ok' });
 }
 

@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import ProductCategory from '../models/ProductCategory.js';
 import Order from '../models/Order.js';
-import Notification from '../models/Notification.js';
 import { AppError } from '../utils/AppError.js';
+import { createNotification } from '../services/notification.service.js';
 
 const validId = (id, label = 'ID') => { if (!mongoose.isValidObjectId(id)) throw new AppError(`Invalid ${label}.`, 400); };
 const pageOptions = (query) => ({ page: Math.max(1, Number.parseInt(query.page, 10) || 1), limit: Math.min(50, Math.max(1, Number.parseInt(query.limit, 10) || 12)) });
@@ -90,7 +90,7 @@ export async function createOrder(req, res) {
   const quantity = Number(req.body.quantity);
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > product.quantity) throw new AppError('Requested quantity is invalid or exceeds availability.', 400);
   const order = await Order.create({ product: product._id, buyer: req.user._id, seller: product.seller, quantity, unit: product.unit, pricePerUnit: product.pricePerUnit, totalPrice: quantity * product.pricePerUnit, note: req.body.note });
-  await Notification.create({ user: product.seller, type: 'product_order', message: 'You received a product order.', resourceType: 'order', resourceId: order._id });
+  await createNotification({ user: product.seller, type: 'product_order', message: `${req.user.fullName} placed an order for ${product.name}.`, resourceType: 'order', resourceId: order._id });
   res.status(201).json({ status: 'ok', order });
 }
 
@@ -117,7 +117,8 @@ export async function updateOrderStatus(req, res) {
   }
   order.status = req.body.status;
   await order.save();
-  await Notification.create({ user: order.buyer, type: `order_${order.status}`, message: `Your product order is ${order.status}.`, resourceType: 'order', resourceId: order._id });
+  const product = await Product.findById(order.product).select('name');
+  await createNotification({ user: order.buyer, type: `order_${order.status}`, message: `${req.user.fullName} updated your ${product?.name || 'produce'} order to ${order.status}.`, resourceType: 'order', resourceId: order._id });
   res.json({ status: 'ok', order });
 }
 
@@ -133,6 +134,6 @@ export async function approveProduct(req, res) {
   if (!['approved', 'rejected'].includes(req.body.approvalStatus)) throw new AppError('Approval status must be approved or rejected.', 400);
   const product = await Product.findByIdAndUpdate(req.params.id, { approvalStatus: req.body.approvalStatus, rejectionReason: req.body.approvalStatus === 'rejected' ? req.body.rejectionReason : undefined }, { new: true, runValidators: true });
   if (!product) throw new AppError('Product not found.', 404);
-  await Notification.create({ user: product.seller, type: `product_${product.approvalStatus}`, message: `Your product listing was ${product.approvalStatus}.`, resourceType: 'product', resourceId: product._id });
+  await createNotification({ user: product.seller, type: `product_${product.approvalStatus}`, message: `Your ${product.name} product listing was ${product.approvalStatus}.`, resourceType: 'product', resourceId: product._id });
   res.json({ status: 'ok', product });
 }

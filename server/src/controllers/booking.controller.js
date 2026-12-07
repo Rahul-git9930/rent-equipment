@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
-import Notification from '../models/Notification.js';
 import Equipment from '../models/Equipment.js';
 import { AppError } from '../utils/AppError.js';
 import { activeStatuses, parseDate } from '../validators/booking.validators.js';
+import { createNotification } from '../services/notification.service.js';
 
 const bookingPopulate = [
   { path: 'equipment', select: 'name category location rentalRates securityDeposit images' },
@@ -58,7 +58,7 @@ export async function createBooking(request, response) {
         notes: request.body.notes
       }], { session });
     });
-    await Notification.create({ user: equipment.owner, type: 'booking_request', message: 'You received a new equipment booking request.', resourceType: 'booking', resourceId: booking._id });
+    await createNotification({ user: equipment.owner, type: 'booking_request', message: `${request.user.fullName} requested to book ${equipment.name}.`, resourceType: 'booking', resourceId: booking._id });
     await booking.populate(bookingPopulate);
     response.status(201).json({ status: 'ok', booking: publicBooking(booking) });
   } finally {
@@ -103,7 +103,8 @@ export async function updateBookingStatus(request, response) {
   if (nextStatus === 'ongoing') booking.handoverAt = new Date();
   if (nextStatus === 'completed') booking.returnedAt = new Date();
   await booking.save();
-  await Notification.create({ user: booking.farmer.equals(request.user._id) ? booking.owner : booking.farmer, type: `booking_${nextStatus}`, message: `Booking status updated to ${nextStatus}.`, resourceType: 'booking', resourceId: booking._id });
+  const recipient = booking.farmer.equals(request.user._id) ? booking.owner : booking.farmer;
+  await createNotification({ user: recipient, type: `booking_${nextStatus}`, message: `${request.user.fullName} updated your ${booking.equipment.name} booking to ${nextStatus}.`, resourceType: 'booking', resourceId: booking._id });
   await booking.populate(bookingPopulate);
   response.json({ status: 'ok', booking: publicBooking(booking) });
 }

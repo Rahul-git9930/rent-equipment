@@ -3,12 +3,13 @@ import { config } from '../config/env.js';
 import { getRealtimeServer } from '../realtime/io.js';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
-import Notification from '../models/Notification.js';
 import WorkPost from '../models/WorkPost.js';
 import MarketPrice from '../models/MarketPrice.js';
+import Notification from '../models/Notification.js';
 import { Labour, HiringRequest, GovernmentScheme, Event, EventRegistration } from '../models/Community.js';
 import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
+import { createNotification, createNotifications } from '../services/notification.service.js';
 
 const weatherCache = new Map();
 const chatHistory = mongoose.models.ChatHistory || mongoose.model('ChatHistory', new mongoose.Schema({ user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true }, question: { type: String, required: true, maxlength: 2000 }, reply: { type: String, required: true, maxlength: 4000 } }, { timestamps: true }));
@@ -43,13 +44,17 @@ export async function sendMessage(req, res) {
   await message.populate('sender', 'fullName');
   getRealtimeServer()?.to(`conversation:${conversation._id}`).emit('message:receive', message.toObject());
   const recipient = conversation.participants.find((id) => !id.equals(req.user._id));
-  await Notification.create({ user: recipient, type: 'new_message', message: 'You have a new message.', resourceType: 'conversation', resourceId: conversation._id });
+  await createNotification({ user: recipient, type: 'new_message', message: `${req.user.fullName} sent you a message.`, resourceType: 'conversation', resourceId: conversation._id });
   res.status(201).json({ status: 'ok', message });
 }
 export async function notifications(req, res) { res.json({ status: 'ok', notifications: await Notification.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100).lean() }); }
 export async function markNotification(req, res) {
   const item = await Notification.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, { readAt: new Date() }, { new: true });
   if (!item) throw new AppError('Notification not found.', 404); res.json({ status: 'ok', notification: item });
+}
+export async function markAllNotifications(req, res) {
+  const result = await Notification.updateMany({ user: req.user._id, readAt: { $exists: false } }, { $set: { readAt: new Date() } });
+  res.json({ status: 'ok', updated: result.modifiedCount });
 }
 
 const workPostAudience = {
@@ -76,7 +81,7 @@ export async function createWorkPost(req, res) {
   });
   const recipients = await User.find({ role: { $in: workPostAudience[post.kind] }, isActive: true, _id: { $ne: req.user._id } }).select('_id').lean();
   if (recipients.length) {
-    await Notification.insertMany(recipients.map(({ _id }) => ({
+    await createNotifications(recipients.map(({ _id }) => ({
       user: _id,
       type: post.kind,
       message: `${req.user.fullName} posted a ${workPostLabels[post.kind]}: ${post.title}`,
@@ -205,6 +210,7 @@ export async function deleteLabour(req, res) {
 export async function hireLabour(req, res) {
   const labour = await Labour.findOne({ _id: req.params.id, verified: true, available: true }); if (!labour) throw new AppError('Labour profile unavailable.', 404);
   const hiringRequest = await HiringRequest.create({ labour: labour._id, farmer: req.user._id, startDate: req.body.startDate, endDate: req.body.endDate, note: req.body.note });
+  await createNotification({ user: labour.user, type: 'hiring_request', message: `${req.user.fullName} sent you a farm work request.`, resourceType: 'hiring_request', resourceId: hiringRequest._id });
   res.status(201).json({ status: 'ok', hiringRequest });
 }
 export async function myHiring(req, res) {
@@ -220,7 +226,9 @@ export async function updateHiring(req, res) {
   const hiring = await HiringRequest.findById(req.params.id).populate('labour');
   if (!hiring || String(hiring.labour.user) !== String(req.user._id)) throw new AppError('Hiring request not found.', 404);
   if (!['accepted', 'rejected', 'completed'].includes(req.body.status)) throw new AppError('Invalid hiring status.', 400);
-  hiring.status = req.body.status; await hiring.save(); res.json({ status: 'ok', hiringRequest: hiring });
+  hiring.status = req.body.status; await hiring.save();
+  await createNotification({ user: hiring.farmer, type: `hiring_${hiring.status}`, message: `${req.user.fullName} ${hiring.status} your farm work request.`, resourceType: 'hiring_request', resourceId: hiring._id });
+  res.json({ status: 'ok', hiringRequest: hiring });
 }
 
 export async function listSchemes(req, res) {

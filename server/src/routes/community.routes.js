@@ -12,6 +12,7 @@ router.get('/conversations/:id/messages', requireAuth, asyncHandler(c.listMessag
 router.post('/conversations/:id/messages', requireAuth, asyncHandler(c.sendMessage));
 router.get('/notifications', requireAuth, asyncHandler(c.notifications));
 router.patch('/notifications/:id/read', requireAuth, asyncHandler(c.markNotification));
+router.patch('/notifications/read-all', requireAuth, asyncHandler(c.markAllNotifications));
 router.get('/work-updates', requireAuth, asyncHandler(c.listWorkPosts));
 router.post('/work-updates', requireAuth, validate(workPostSchema), asyncHandler(c.createWorkPost));
 router.patch('/work-updates/:id/close', requireAuth, asyncHandler(c.closeWorkPost));

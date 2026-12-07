@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const categories = ['tractor', 'harvester', 'tillage', 'planting', 'sprayer', 'water_pump', 'trailer', 'other'];
 const conditions = ['new', 'excellent', 'good', 'fair'];
@@ -11,23 +12,34 @@ function EquipmentCard({ equipment }) {
 }
 
 export function EquipmentBrowsePage() {
+  const { translate } = useLanguage();
   const [state, setState] = useState({ loading: true, error: '', items: [], pagination: { page: 1, pages: 1, total: 0 } });
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
   const [filters, setFilters] = useState({ search: initialSearch, category: '', district: '', state: '', condition: '', minDaily: '', maxDaily: '', sort: 'newest', page: 1 });
   useEffect(() => {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '').map(([key, value]) => [key, String(value)]));
-    fetch(`/api/equipment?${params}`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || 'Unable to load equipment.');
-        setState({ loading: false, error: '', items: data.items, pagination: data.pagination });
-      })
-      .catch((error) => setState({ loading: false, error: error.message || 'Unable to load equipment.', items: [], pagination: { page: 1, pages: 1, total: 0 } }));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setState((current) => ({ ...current, loading: true, error: '' }));
+      fetch(`/api/equipment?${params}`, { signal: controller.signal })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || 'Unable to load equipment.');
+          setState({ loading: false, error: '', items: data.items, pagination: data.pagination });
+        })
+        .catch((error) => {
+          if (error.name !== 'AbortError') setState({ loading: false, error: error.message || 'Unable to load equipment.', items: [], pagination: { page: 1, pages: 1, total: 0 } });
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [filters]);
   function updateFilter(event) { setFilters({ ...filters, [event.target.name]: event.target.value, page: 1 }); }
   function resetFilters() { setFilters({ search: '', category: '', district: '', state: '', condition: '', minDaily: '', maxDaily: '', sort: 'newest', page: 1 }); }
-  return <main className="browse-shell"><header className="browse-header"><div><p className="eyebrow">Krushihub / Equipment</p><h1>Find the right machine.</h1><p className="lede">Search active rental listings by machine, location, condition, and price.</p></div><Link className="secondary-button" to="/dashboard">Dashboard</Link></header><form className="filter-bar advanced-filter-bar" onSubmit={(event) => event.preventDefault()}><input className="search-input" name="search" placeholder="Search tractor, brand, or model" value={filters.search} onChange={updateFilter} /><select name="category" value={filters.category} onChange={updateFilter}><option value="">All categories</option>{categories.map((category) => <option key={category} value={category}>{category.replace('_', ' ')}</option>)}</select><input name="district" placeholder="District" value={filters.district} onChange={updateFilter} /><input name="state" placeholder="State" value={filters.state} onChange={updateFilter} /><select name="condition" value={filters.condition} onChange={updateFilter}><option value="">Any condition</option>{conditions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}</select><input name="minDaily" type="number" min="0" placeholder="Min ₹/day" value={filters.minDaily} onChange={updateFilter} /><input name="maxDaily" type="number" min="0" placeholder="Max ₹/day" value={filters.maxDaily} onChange={updateFilter} /><select name="sort" value={filters.sort} onChange={updateFilter}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select><button className="secondary-button" type="button" onClick={resetFilters}>Reset</button></form>{state.loading && <p>Loading listings...</p>}{state.error && <p className="form-message form-error">{state.error}</p>}{!state.loading && !state.error && <><p className="result-count">{state.pagination.total} listing{state.pagination.total === 1 ? '' : 's'} found</p><div className="equipment-grid">{state.items.length ? state.items.map((equipment) => <EquipmentCard key={equipment._id} equipment={equipment} />) : <p>No active equipment listings match these filters.</p>}</div>{state.pagination.pages > 1 && <div className="pagination"><button className="secondary-button" disabled={state.pagination.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span>Page {state.pagination.page} of {state.pagination.pages}</span><button className="secondary-button" disabled={state.pagination.page >= state.pagination.pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>}</>}</main>;
+  return <main className="browse-shell"><header className="browse-header"><div><p className="eyebrow">Krushihub / Equipment</p><h1>Find the right machine.</h1><p className="lede">Search active rental listings by machine, location, condition, and price.</p></div><Link className="secondary-button" to="/dashboard">Dashboard</Link></header><form className="filter-bar advanced-filter-bar" onSubmit={(event) => event.preventDefault()}><input className="search-input" name="search" placeholder="Search tractor, brand, or model" value={filters.search} onChange={updateFilter} /><select name="category" value={filters.category} onChange={updateFilter}><option value="">All categories</option>{categories.map((category) => <option key={category} value={category}>{category.replace('_', ' ')}</option>)}</select><input name="district" placeholder="District" value={filters.district} onChange={updateFilter} /><input name="state" placeholder="State" value={filters.state} onChange={updateFilter} /><select name="condition" value={filters.condition} onChange={updateFilter}><option value="">Any condition</option>{conditions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}</select><input name="minDaily" type="number" min="0" placeholder="Min ₹/day" value={filters.minDaily} onChange={updateFilter} /><input name="maxDaily" type="number" min="0" placeholder="Max ₹/day" value={filters.maxDaily} onChange={updateFilter} /><select name="sort" value={filters.sort} onChange={updateFilter}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select><button className="secondary-button" type="button" onClick={resetFilters}>Reset</button></form>{state.loading && <p>Loading listings...</p>}{state.error && <p className="form-message form-error">{state.error}</p>}{!state.loading && !state.error && <><p className="result-count">{translate(state.pagination.total === 1 ? 'Found {count} listing' : 'Found {count} listings', { count: state.pagination.total })}</p><div className="equipment-grid">{state.items.length ? state.items.map((equipment) => <EquipmentCard key={equipment._id} equipment={equipment} />) : <p>No active equipment listings match these filters.</p>}</div>{state.pagination.pages > 1 && <div className="pagination"><button className="secondary-button" disabled={state.pagination.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span>Page {state.pagination.page} of {state.pagination.pages}</span><button className="secondary-button" disabled={state.pagination.page >= state.pagination.pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>}</>}</main>;
 }
 
 function BookingRequest({ equipment }) {

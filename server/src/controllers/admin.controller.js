@@ -7,6 +7,7 @@ import Order from '../models/Order.js';
 import PurchaseEnquiry from '../models/PurchaseEnquiry.js';
 import { Labour, HiringRequest } from '../models/Community.js';
 import { AppError } from '../utils/AppError.js';
+import { createNotification } from '../services/notification.service.js';
 
 const pagination = (query) => ({ page: Math.max(1, Number.parseInt(query.page, 10) || 1), limit: Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 25)) });
 async function page(model, filter, req, populate = undefined) {
@@ -38,7 +39,9 @@ export async function adminEquipment(req, res) { res.json({ status: 'ok', ...(aw
 export async function setEquipmentApproval(req, res) {
   if (!['approved', 'rejected'].includes(req.body.approvalStatus)) throw new AppError('Invalid approval status.', 400);
   const equipment = await Equipment.findByIdAndUpdate(req.params.id, { approvalStatus: req.body.approvalStatus }, { new: true });
-  if (!equipment) throw new AppError('Equipment not found.', 404); res.json({ status: 'ok', equipment });
+  if (!equipment) throw new AppError('Equipment not found.', 404);
+  await createNotification({ user: equipment.owner, type: `equipment_${equipment.approvalStatus}`, message: `Your ${equipment.name} equipment listing was ${equipment.approvalStatus}.`, resourceType: 'equipment', resourceId: equipment._id });
+  res.json({ status: 'ok', equipment });
 }
 export async function bookings(req, res) { res.json({ status: 'ok', ...(await page(Booking, {}, req, [{ path: 'farmer', select: 'fullName' }, { path: 'owner', select: 'fullName' }, 'equipment'])) }); }
 export async function payments(req, res) { res.json({ status: 'ok', ...(await page(Payment, {}, req, [{ path: 'farmer', select: 'fullName' }, { path: 'owner', select: 'fullName' }])) }); }

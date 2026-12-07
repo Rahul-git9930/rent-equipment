@@ -2,6 +2,7 @@ import Equipment from '../models/Equipment.js';
 import PurchaseEnquiry from '../models/PurchaseEnquiry.js';
 import mongoose from 'mongoose';
 import { AppError } from '../utils/AppError.js';
+import { createNotification } from '../services/notification.service.js';
 
 function escaped(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,6 +55,7 @@ export async function createEnquiry(request, response) {
   if (!equipment) throw new AppError('Marketplace listing not found.', 404);
   if (equipment.owner.equals(request.user._id)) throw new AppError('You cannot enquire about your own listing.', 400);
   const enquiry = await PurchaseEnquiry.create({ buyer: request.user._id, seller: equipment.owner, equipment: equipment._id, message: request.body.message });
+  await createNotification({ user: equipment.owner, type: 'equipment_enquiry', message: `${request.user.fullName} is interested in ${equipment.name}.`, resourceType: 'enquiry', resourceId: enquiry._id });
   await enquiry.populate([{ path: 'equipment', select: 'name salePrice' }, { path: 'seller', select: 'fullName email phone' }]);
   response.status(201).json({ status: 'ok', enquiry: enquiryView(enquiry) });
 }
@@ -75,6 +77,7 @@ export async function updateEnquiry(request, response) {
   enquiry.status = request.body.status;
   if (request.body.sellerReply !== undefined) enquiry.sellerReply = request.body.sellerReply;
   await enquiry.save();
+  await createNotification({ user: enquiry.buyer, type: `enquiry_${enquiry.status}`, message: `${request.user.fullName} updated your equipment enquiry to ${enquiry.status}.`, resourceType: 'enquiry', resourceId: enquiry._id });
   await enquiry.populate([{ path: 'equipment', select: 'name salePrice' }, { path: 'buyer', select: 'fullName email phone' }]);
   response.json({ status: 'ok', enquiry: enquiryView(enquiry) });
 }

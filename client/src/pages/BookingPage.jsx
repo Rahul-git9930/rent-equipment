@@ -7,9 +7,21 @@ const ownerActions = { pending: [['accepted', 'Accept'], ['rejected', 'Reject']]
 
 function BookingCard({ booking, owner, onUpdated }) {
   const [busy, setBusy] = useState(false);
-  async function update(status) { setBusy(true); try { await api.patch(`/bookings/${booking._id}/status`, { status }); onUpdated(); } finally { setBusy(false); } }
+  const [error, setError] = useState('');
+  async function update(status) {
+    setBusy(true);
+    setError('');
+    try {
+      await api.patch(`/bookings/${booking._id}/status`, { status });
+      await onUpdated();
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to update this booking.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const actions = owner ? ownerActions[booking.status] || [] : ['pending', 'accepted', 'confirmed'].includes(booking.status) ? [['cancelled', 'Cancel']] : [];
-  return <article className="booking-card"><div><p className="panel-label">{booking.status}</p><h2>{booking.equipment?.name || 'Equipment'}</h2><p>{new Date(booking.startDate).toLocaleDateString('en-IN')} to {new Date(booking.endDate).toLocaleDateString('en-IN')}</p><p>{owner ? `Farmer: ${booking.farmer?.fullName}` : `Owner: ${booking.owner?.fullName}`}</p></div><div className="booking-summary"><strong>₹{booking.totalAmount.toLocaleString('en-IN')}</strong><small>{booking.durationDays} day rental</small>{!owner && ['accepted', 'confirmed'].includes(booking.status) && <Link className="primary-button compact-button" to={`/payments/${booking._id}`}>Pay securely</Link>}{actions.map(([status, label]) => <button key={status} className={status === 'rejected' || status === 'cancelled' ? 'danger-button' : 'secondary-button'} disabled={busy} onClick={() => update(status)}>{busy ? 'Updating...' : label}</button>)}</div></article>;
+  return <article className="booking-card"><div><p className="panel-label">{booking.status}</p><h2>{booking.equipment?.name || 'Equipment'}</h2><p>{new Date(booking.startDate).toLocaleDateString('en-IN')} to {new Date(booking.endDate).toLocaleDateString('en-IN')}</p><p>{owner ? `Farmer: ${booking.farmer?.fullName}` : `Owner: ${booking.owner?.fullName}`}</p>{error && <p className="form-message form-error" role="alert">{error}</p>}</div><div className="booking-summary"><strong>₹{Number(booking.totalAmount || 0).toLocaleString('en-IN')}</strong><small>{booking.durationDays} day rental</small>{!owner && ['accepted', 'confirmed'].includes(booking.status) && <Link className="primary-button compact-button" to={`/payments/${booking._id}`}>Pay securely</Link>}{actions.map(([status, label]) => <button key={status} className={status === 'rejected' || status === 'cancelled' ? 'danger-button' : 'secondary-button'} disabled={busy} onClick={() => update(status)}>{busy ? 'Updating...' : label}</button>)}</div></article>;
 }
 
 export default function BookingPage() {

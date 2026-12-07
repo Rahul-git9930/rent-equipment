@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 const categories = ['tractor', 'harvester', 'tillage', 'planting', 'sprayer', 'water_pump', 'trailer', 'other'];
 const conditions = ['new', 'excellent', 'good', 'fair'];
@@ -11,20 +12,31 @@ function SaleCard({ item }) {
 }
 
 export function MarketplaceBrowsePage() {
+  const { translate } = useLanguage();
   const [filters, setFilters] = useState({ search: '', category: '', district: '', state: '', condition: '', minPrice: '', maxPrice: '', sort: 'newest', page: 1 });
   const [state, setState] = useState({ loading: true, error: '', items: [], pagination: { page: 1, pages: 1, total: 0 } });
   useEffect(() => {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== '').map(([key, value]) => [key, String(value)]));
-    fetch(`/api/marketplace/equipment?${params}`)
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || 'Unable to load marketplace listings.');
-        setState({ loading: false, error: '', items: data.items, pagination: data.pagination });
-      })
-      .catch((error) => setState({ loading: false, error: error.message || 'Unable to load marketplace listings.', items: [], pagination: { page: 1, pages: 1, total: 0 } }));
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setState((current) => ({ ...current, loading: true, error: '' }));
+      fetch(`/api/marketplace/equipment?${params}`, { signal: controller.signal })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || 'Unable to load marketplace listings.');
+          setState({ loading: false, error: '', items: data.items, pagination: data.pagination });
+        })
+        .catch((error) => {
+          if (error.name !== 'AbortError') setState({ loading: false, error: error.message || 'Unable to load marketplace listings.', items: [], pagination: { page: 1, pages: 1, total: 0 } });
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [filters]);
   function update(event) { setFilters({ ...filters, [event.target.name]: event.target.value, page: 1 }); }
-  return <main className="browse-shell"><header className="browse-header"><div><p className="eyebrow">Krushihub / Equipment marketplace</p><h1>Buy a machine with confidence.</h1><p className="lede">Browse available new and used agricultural equipment from verified owners.</p></div><Link className="secondary-button" to="/dashboard">Dashboard</Link></header><form className="filter-bar advanced-filter-bar" onSubmit={(event) => event.preventDefault()}><input className="search-input" name="search" placeholder="Search machine, brand, or model" value={filters.search} onChange={update} /><select name="category" value={filters.category} onChange={update}><option value="">All categories</option>{categories.map((category) => <option key={category} value={category}>{category.replace('_', ' ')}</option>)}</select><input name="district" placeholder="District" value={filters.district} onChange={update} /><input name="state" placeholder="State" value={filters.state} onChange={update} /><select name="condition" value={filters.condition} onChange={update}><option value="">Any condition</option>{conditions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}</select><input name="minPrice" type="number" min="0" placeholder="Min price" value={filters.minPrice} onChange={update} /><input name="maxPrice" type="number" min="0" placeholder="Max price" value={filters.maxPrice} onChange={update} /><select name="sort" value={filters.sort} onChange={update}><option value="newest">Newest first</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></form>{state.loading && <p>Loading marketplace...</p>}{state.error && <p className="form-message form-error">{state.error}</p>}{!state.loading && !state.error && <><p className="result-count">{state.pagination.total} listing{state.pagination.total === 1 ? '' : 's'} found</p><div className="equipment-grid">{state.items.length ? state.items.map((item) => <SaleCard key={item._id} item={item} />) : <p>No available sale listings match these filters.</p>}</div>{state.pagination.pages > 1 && <div className="pagination"><button className="secondary-button" disabled={state.pagination.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span>Page {state.pagination.page} of {state.pagination.pages}</span><button className="secondary-button" disabled={state.pagination.page >= state.pagination.pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>}</>}</main>;
+  return <main className="browse-shell"><header className="browse-header"><div><p className="eyebrow">Krushihub / Equipment marketplace</p><h1>Buy a machine with confidence.</h1><p className="lede">Browse available new and used agricultural equipment from verified owners.</p></div><Link className="secondary-button" to="/dashboard">Dashboard</Link></header><form className="filter-bar advanced-filter-bar" onSubmit={(event) => event.preventDefault()}><input className="search-input" name="search" placeholder="Search machine, brand, or model" value={filters.search} onChange={update} /><select name="category" value={filters.category} onChange={update}><option value="">All categories</option>{categories.map((category) => <option key={category} value={category}>{category.replace('_', ' ')}</option>)}</select><input name="district" placeholder="District" value={filters.district} onChange={update} /><input name="state" placeholder="State" value={filters.state} onChange={update} /><select name="condition" value={filters.condition} onChange={update}><option value="">Any condition</option>{conditions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}</select><input name="minPrice" type="number" min="0" placeholder="Min price" value={filters.minPrice} onChange={update} /><input name="maxPrice" type="number" min="0" placeholder="Max price" value={filters.maxPrice} onChange={update} /><select name="sort" value={filters.sort} onChange={update}><option value="newest">Newest first</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></form>{state.loading && <p>Loading marketplace...</p>}{state.error && <p className="form-message form-error">{state.error}</p>}{!state.loading && !state.error && <><p className="result-count">{translate(state.pagination.total === 1 ? 'Found {count} listing' : 'Found {count} listings', { count: state.pagination.total })}</p><div className="equipment-grid">{state.items.length ? state.items.map((item) => <SaleCard key={item._id} item={item} />) : <p>No available sale listings match these filters.</p>}</div>{state.pagination.pages > 1 && <div className="pagination"><button className="secondary-button" disabled={state.pagination.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span>Page {state.pagination.page} of {state.pagination.pages}</span><button className="secondary-button" disabled={state.pagination.page >= state.pagination.pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>}</>}</main>;
 }
 
 export function MarketplaceDetailPage() {

@@ -2,9 +2,9 @@ import { Server } from 'socket.io';
 import User from '../models/User.js';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
-import Notification from '../models/Notification.js';
 import { verifyAccessToken } from '../utils/authTokens.js';
 import { setRealtimeServer } from './io.js';
+import { createNotification } from '../services/notification.service.js';
 
 const onlineUsers = new Map();
 const roomFor = (id) => `conversation:${id}`;
@@ -26,6 +26,7 @@ export function attachRealtime(server, origin) {
 
   io.on('connection', (socket) => {
     const userId = String(socket.user._id);
+    socket.join(`user:${userId}`);
     const prior = onlineUsers.get(userId) || 0;
     onlineUsers.set(userId, prior + 1);
     if (prior === 0) io.emit('user:online', { userId });
@@ -51,7 +52,7 @@ export function attachRealtime(server, origin) {
         const payload = { ...message.toObject(), sender: { _id: socket.user._id, fullName: socket.user.fullName } };
         io.to(roomFor(conversationId)).emit('message:receive', payload);
         const recipient = conversation.participants.find((id) => !id.equals(socket.user._id));
-        await Notification.create({ user: recipient, type: 'new_message', message: 'You have a new message.', resourceType: 'conversation', resourceId: conversation._id });
+        await createNotification({ user: recipient, type: 'new_message', message: `${socket.user.fullName} sent you a message.`, resourceType: 'conversation', resourceId: conversation._id });
         ack({ ok: true, message: payload });
       } catch { ack({ error: 'Unable to send message.' }); }
     });
