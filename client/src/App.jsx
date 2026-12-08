@@ -4,6 +4,7 @@ import { FiActivity, FiBell, FiBox, FiCalendar, FiCheck, FiChevronRight, FiClipb
 import api from './lib/api.js';
 import { useAuth } from './context/AuthContext.jsx';
 import { LanguageSelector } from './context/LanguageContext.jsx';
+import { notificationPath } from './lib/notificationPath.js';
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/AuthPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import { BookingPage } from './pages/BookingRoutes.jsx';
@@ -167,31 +168,24 @@ function SiteFooter() {
   </footer>;
 }
 
-function notificationPath(notification) {
-  if (notification.resourceType === 'booking') return '/bookings';
-  if (notification.resourceType === 'payment') return '/bookings';
-  if (notification.resourceType === 'enquiry') return '/marketplace/enquiries';
-  if (notification.resourceType === 'order') return '/community?tab=My%20orders';
-  if (notification.resourceType === 'equipment') return '/equipment/manage';
-  if (notification.resourceType === 'product') return '/community?tab=Produce';
-  if (notification.resourceType === 'conversation') return '/community';
-  return '/dashboard';
-}
-
 function NotificationBell() {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!user?.id) {
       setNotifications([]);
+      setLoading(false);
       return undefined;
     }
 
     let active = true;
     const loadNotifications = async () => {
+      if (active) setLoading(true);
       try {
         const { data } = await api.get('/notifications');
         if (active) {
@@ -200,17 +194,24 @@ function NotificationBell() {
         }
       } catch (requestError) {
         if (active) setError(requestError.response?.data?.message || 'Unable to load notifications.');
+      } finally {
+        if (active) setLoading(false);
       }
     };
 
     loadNotifications();
     const refreshTimer = window.setInterval(loadNotifications, 15000);
+    const refreshOnVisible = () => {
+      if (document.visibilityState === 'visible') loadNotifications();
+    };
+    document.addEventListener('visibilitychange', refreshOnVisible);
 
     return () => {
       active = false;
       window.clearInterval(refreshTimer);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
     };
-  }, [user?.id]);
+  }, [user?.id, refreshKey]);
 
   async function markRead(notification) {
     if (notification.readAt) return;
@@ -234,21 +235,28 @@ function NotificationBell() {
     }
   }
 
+  function toggleNotifications() {
+    const shouldOpen = !open;
+    setOpen(shouldOpen);
+    if (shouldOpen) setRefreshKey((key) => key + 1);
+  }
+
   if (!user) return null;
   const unreadCount = notifications.filter((item) => !item.readAt).length;
 
   return <div className="notification-bell">
-    <button className="notification-bell-button" type="button" aria-expanded={open} aria-label={`Notifications, ${unreadCount} unread`} onClick={() => setOpen((value) => !value)}>
+    <button className="notification-bell-button" type="button" aria-expanded={open} aria-controls="notification-popover" aria-label={`Notifications, ${unreadCount} unread`} onClick={toggleNotifications}>
       <FiBell aria-hidden="true" /><span>Notifications</span>{unreadCount > 0 && <b>{unreadCount > 99 ? '99+' : unreadCount}</b>}
     </button>
-    {open && <section className="notification-popover" aria-label="Recent notifications">
-      <header><strong>Notifications</strong>{unreadCount > 0 && <button type="button" onClick={markAllRead}><FiCheck /> Mark all read</button>}</header>
+    {open && <section className="notification-popover" id="notification-popover" aria-label="Recent notifications">
+      <header><strong>Notifications</strong><div>{unreadCount > 0 && <button type="button" onClick={markAllRead}><FiCheck /> Mark all read</button>}<button type="button" onClick={() => setRefreshKey((key) => key + 1)}>Refresh</button></div></header>
       {error && <p className="notification-error" role="alert">{error}</p>}
       <div className="notification-list">
         {notifications.slice(0, 10).map((notification) => <Link className={`notification-item${notification.readAt ? '' : ' unread'}`} key={notification._id} to={notificationPath(notification)} onClick={() => { markRead(notification); setOpen(false); }}>
           <strong>{notification.message}</strong><small>{new Date(notification.createdAt).toLocaleString()}</small>
         </Link>)}
-        {!notifications.length && !error && <p className="notification-empty">You’re all caught up.</p>}
+        {loading && !notifications.length && !error && <p className="notification-empty" role="status">Loading notifications...</p>}
+        {!loading && !notifications.length && !error && <p className="notification-empty">You’re all caught up.</p>}
       </div>
       <Link className="notification-view-all" to="/dashboard" onClick={() => setOpen(false)}>View notification activity</Link>
     </section>}
